@@ -1,16 +1,28 @@
-## Hi there 👋
+<div align="center">
 
-<!--
-**HorusExE69/HorusExE69** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/header.svg" alt="HorusExE69 — habretag, student at 42 Lyon" width="100%">
 
-Here are some ideas to get you started:
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/terminal.svg" alt="whoami: habretag, student at 42 Lyon. C for school, Python for tools, Rust for fun." width="100%">
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/stack.svg" alt="C · C++ · Python · Rust · Lua · Shell · Git · Linux · Godot" width="100%">
+
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/title-projects.svg" alt="~/projects" width="100%">
+
+<a href="https://github.com/HorusExE69/feather"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/card-feather.svg" alt="feather — a fast, minimalist code editor in Rust" width="49%"></a>
+<a href="https://github.com/HorusExE69/ftorture"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/card-ftorture.svg" alt="ftorture — a 42 tester" width="49%"></a>
+<a href="https://github.com/HorusExE69/verdant-theme"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/card-verdant-theme.svg" alt="verdant-theme — a green and pink Oh My Zsh theme" width="49%"></a>
+<a href="https://github.com/HorusExE69/JustTab"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/card-JustTab.svg" alt="JustTab — an Oh My Zsh plugin" width="49%"></a>
+
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/title-activity.svg" alt="~/activity" width="100%">
+
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/stats.svg" alt="GitHub stats and top languages" width="100%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-light.svg">
+  <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-dark.svg" alt="a pink snake eating my contribution graph" width="100%">
+</picture>
+
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/footer.svg" alt="thanks for stopping by" width="100%">
+
+</div>

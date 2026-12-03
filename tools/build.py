@@ -1,0 +1,638 @@
+#!/usr/bin/env python3
+"""Build the animated SVGs of the profile README, in the Verdant palette.
+
+    GITHUB_TOKEN=... python3 tools/build.py dist
+
+Every SVG embeds its own subset of JetBrains Mono (OFL, see assets/fonts),
+so it looks the same everywhere. The GitHub workflow runs this every day and
+publishes dist/ on the `output` branch, which the README points at.
+"""
+import base64
+import html
+import io
+import json
+import math
+import os
+import random
+import re
+import sys
+import textwrap
+import urllib.request
+from pathlib import Path
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+
+ROOT = Path(__file__).resolve().parent.parent
+FONTS = {
+    400: ROOT / "assets/fonts/jbmono-regular.ttf",
+    700: ROOT / "assets/fonts/jbmono-bold.ttf",
+    800: ROOT / "assets/fonts/jbmono-extrabold.ttf",
+}
+LOGIN = os.environ.get("PROFILE_LOGIN", "HorusExE69")
+
+# Verdant (same values as the zsh theme and Feather's verdant.toml)
+BG = "#1b1720"
+BG2 = "#17141b"
+CARD = "#201b25"
+BORDER = "#2e2833"
+FG = "#f2e6ee"
+MUTED = "#9b91a5"
+GREY = "#786c82"
+MINT = "#a8dcc5"
+PINK = "#f2a7c3"
+LAV = "#b9a7e8"
+MAG = "#d9a0d5"
+CYAN = "#a8d8e8"
+YELLOW = "#f5d6a5"
+LPINK = "#ffbed3"
+
+MONO = "V,'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace"
+CW = 0.6  # JetBrains Mono advance width, in em
+
+EASE = "cubic-bezier(.2,.7,.2,1)"
+
+
+# --------------------------------------------------------------------------
+# helpers
+# --------------------------------------------------------------------------
+
+def fx(v):
+    """Short number for attributes."""
+    s = f"{v:.2f}".rstrip("0").rstrip(".")
+    return "0" if s == "-0" else s
+
+
+def esc(s):
+    return html.escape(s, quote=False)
+
+
+def woff(weight, text):
+    font = TTFont(FONTS[weight])
+    opts = subset.Options()
+    opts.layout_features = []
+    opts.hinting = False
+    opts.notdef_outline = True
+    sub = subset.Subsetter(opts)
+    sub.populate(text=text + " ")
+    sub.subset(font)
+    font.flavor = "woff"
+    buf = io.BytesIO()
+    font.save(buf)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def page(w, h, title, body, css="", defs=""):
+    doc = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+        f'viewBox="0 0 {w} {h}" role="img" aria-labelledby="t">'
+        f'<title id="t">{esc(title)}</title>'
+        f"<style>@@FONTS@@text{{font-family:{MONO}}}{css}</style>"
+        f"<defs>{defs}</defs>{body}</svg>"
+    )
+    by_weight = {}
+    for attrs, inner in re.findall(r"<text\b([^>]*)>(.*?)</text>", doc, re.S):
+        m = re.search(r'font-weight="(\d+)"', attrs)
+        wt = int(m.group(1)) if m else 400
+        by_weight.setdefault(wt, set()).update(html.unescape(re.sub(r"<[^>]+>", "", inner)))
+    faces = "".join(
+        f"@font-face{{font-family:V;font-weight:{wt};"
+        f"src:url(data:font/woff;base64,{woff(wt, ''.join(sorted(chars)))}) format('woff')}}"
+        for wt, chars in sorted(by_weight.items())
+    )
+    return doc.replace("@@FONTS@@", faces)
+
+
+def T(x, y, content, size, fill=None, weight=400, anchor="start", track=0, attrs=""):
+    """One line of monospace text. `content` is a string or [(text, color)]."""
+    if isinstance(content, str):
+        plain, inner = content, esc(content)
+    else:
+        plain = "".join(s for s, _ in content)
+        inner = "".join(f'<tspan fill="{c}">{esc(s)}</tspan>' if c else esc(s) for s, c in content)
+    n = len(plain)
+    length = n * size * CW + max(n - 1, 0) * track
+    fill_attr = f' fill="{fill}"' if fill else ""
+    return (
+        f'<text x="{fx(x)}" y="{fx(y)}" font-size="{size}" font-weight="{weight}"{fill_attr} '
+        f'text-anchor="{anchor}" textLength="{fx(length)}" lengthAdjust="spacing" '
+        f'xml:space="preserve" {attrs}>{inner}</text>'
+    )
+
+
+def discrete(attr, points, total, begin="0s", repeat=True):
+    """SMIL step animation from [(time, value)], time in seconds."""
+    pts = sorted(points)
+    if pts[0][0] > 0:
+        pts.insert(0, (0, pts[0][1]))
+    if repeat and pts[-1][0] < total:
+        pts.append((total, pts[-1][1]))
+    times, values = [], []
+    for t, v in pts:
+        k = t / total
+        if times and k <= times[-1]:
+            values[-1] = v
+            continue
+        times.append(k)
+        values.append(v)
+    rep = 'repeatCount="indefinite"' if repeat else 'fill="freeze"'
+    return (
+        f'<animate attributeName="{attr}" calcMode="discrete" begin="{begin}" dur="{fx(total)}s" '
+        f'keyTimes="{";".join(f"{k:.4f}" for k in times)}" '
+        f'values="{";".join(fx(v) for v in values)}" {rep}/>'
+    )
+
+
+LEAF = (
+    '<g id="leaf"><path d="M0 12C0 5 5 0 12 0C12 7 7 12 0 12Z"/>'
+    f'<path d="M1.5 10.5L8 4" stroke="{BG}" stroke-width="1.3" stroke-linecap="round" fill="none"/></g>'
+)
+PETAL = (
+    '<path id="petal" d="M0 -4.2L-1.4 -6.5C-4.5 -6.5 -6 -2 -4.6 1.5C-3.4 4.4 -1.4 6 0 7'
+    'C1.4 6 3.4 4.4 4.6 1.5C6 -2 4.5 -6.5 1.4 -6.5Z"/>'
+)
+FLOWER = (
+    '<g id="flower">'
+    + "".join(f'<use href="#petal" transform="rotate({a}) translate(0 -7)"/>' for a in range(0, 360, 72))
+    + f'<circle r="2.4" fill="{YELLOW}"/></g>'
+)
+
+
+def leaf(x, y, size, color, attrs=""):
+    s = size / 12
+    return f'<use href="#leaf" fill="{color}" transform="translate({fx(x)} {fx(y)}) scale({fx(s)})" {attrs}/>'
+
+
+def frame(w, h, rx=14):
+    return f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="{rx}" fill="{BG}" stroke="{BORDER}"/>'
+
+
+# --------------------------------------------------------------------------
+# header: name, typing tagline, falling petals
+# --------------------------------------------------------------------------
+
+def header():
+    W, H = 840, 236
+    rnd = random.Random(69)
+    cx = W / 2
+    name = "HorusExE69"
+    nsize = 52
+    nw = len(name) * nsize * CW
+
+    defs = (
+        f'<clipPath id="card"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="16"/></clipPath>'
+        + "".join(
+            f'<radialGradient id="g{k}"><stop offset="0" stop-color="{c}" stop-opacity=".5"/>'
+            f'<stop offset="1" stop-color="{c}" stop-opacity="0"/></radialGradient>'
+            for k, c in (("p", PINK), ("m", MINT), ("l", LAV))
+        )
+        + f'<linearGradient id="name" gradientUnits="userSpaceOnUse" x1="{fx(cx - nw / 2)}" x2="{fx(cx + nw / 2)}" '
+        f'y1="0" y2="0" spreadMethod="repeat">'
+        f'<stop offset="0" stop-color="{MINT}"/><stop offset=".33" stop-color="{PINK}"/>'
+        f'<stop offset=".66" stop-color="{LAV}"/><stop offset="1" stop-color="{MINT}"/>'
+        f'<animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="{fx(nw)} 0" '
+        f'dur="7s" repeatCount="indefinite"/></linearGradient>'
+        + LEAF + PETAL + FLOWER
+    )
+
+    b = [frame(W, H, 16), '<g clip-path="url(#card)">']
+    b.append(f'<circle class="br" cx="{W - 90}" cy="10" r="250" fill="url(#gp)"/>')
+    b.append(f'<circle class="br d2" cx="80" cy="{H}" r="240" fill="url(#gm)"/>')
+    b.append(f'<circle class="br d3" cx="{cx}" cy="{H + 140}" r="220" fill="url(#gl)" opacity=".6"/>')
+
+    # falling petals (and a few leaves), already mid-air at load
+    for i in range(16):
+        x = rnd.uniform(-20, W)
+        dx = rnd.uniform(30, 160)
+        dur = rnd.uniform(10, 18)
+        begin = -rnd.uniform(0, dur)
+        scale = rnd.uniform(0.55, 1.1)
+        op = rnd.uniform(0.3, 0.8)
+        is_leaf = i % 5 == 4
+        color = MINT if is_leaf else rnd.choice([PINK, LPINK, PINK, MAG])
+        spin = rnd.uniform(5, 12)
+        sway = rnd.uniform(10, 26)
+        sway_dur = rnd.uniform(2.6, 4.2)
+        rot = "360" if rnd.random() < 0.5 else "-360"
+        shape = leaf(-6, -6, 12, color) if is_leaf else f'<use href="#petal" fill="{color}"/>'
+        b.append(
+            f'<g opacity="{fx(op)}"><g>'
+            f'<animateTransform attributeName="transform" type="translate" '
+            f'values="{fx(x)} -20;{fx(x + dx)} {H + 20}" dur="{fx(dur)}s" begin="{fx(begin)}s" repeatCount="indefinite"/>'
+            f'<g><animateTransform attributeName="transform" type="translate" values="0 0;{fx(sway)} 0;0 0" '
+            f'keyTimes="0;.5;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" '
+            f'dur="{fx(sway_dur)}s" begin="{fx(-rnd.uniform(0, 3))}s" repeatCount="indefinite"/>'
+            f'<g transform="scale({fx(scale)})"><g>'
+            f'<animateTransform attributeName="transform" type="rotate" from="0" to="{rot}" '
+            f'dur="{fx(spin)}s" repeatCount="indefinite"/>{shape}</g></g></g></g></g>'
+        )
+    b.append("</g>")
+
+    # kicker + name
+    b.append(T(cx, 64, "HABRETAG  ·  42 LYON", 12, MUTED, 700, "middle", track=2.5, attrs='class="rise"'))
+    b.append(T(cx, 126, name, nsize, "url(#name)", 800, "middle", attrs='class="rise d1"'))
+
+    # typing tagline, cycling through phrases
+    phrases = [
+        "student @ 42 Lyon",
+        "writing C, the norminette way",
+        "building feather, my own editor",
+        "python tools · rust · lua games",
+        "green & pink, everywhere",
+    ]
+    size, y = 16, 168
+    cw = size * CW
+    ts, hold, ds, gap, t = 0.07, 2.2, 0.03, 0.5, 1.2
+    slots = []
+    for p in phrases:
+        n = len(p)
+        slots.append((p, t, t + n * ts, t + n * ts + hold))
+        t = t + n * ts + hold + n * ds + gap
+    total = t
+    for i, (p, s, te, he) in enumerate(slots):
+        n = len(p)
+        x0 = cx - n * cw / 2
+        widths = [(s, 0)] + [(s + k * ts, k * cw) for k in range(1, n + 1)]
+        widths += [(he + (n - k) * ds, k * cw) for k in range(n - 1, -1, -1)]
+        de = he + n * ds
+        defs += (
+            f'<clipPath id="ty{i}"><rect x="{fx(x0)}" y="{y - size}" height="{size * 1.5}" width="0">'
+            f'{discrete("width", widths, total)}</rect></clipPath>'
+        )
+        b.append(T(x0, y, p, size, FG, 400, attrs=f'clip-path="url(#ty{i})"'))
+        caret_x = [(tt, x0 + w + 1) for tt, w in widths]
+        b.append(
+            f'<rect x="{fx(x0)}" y="{y - size + 2}" width="2" height="{size + 3}" fill="{PINK}" opacity="0">'
+            f'{discrete("x", caret_x, total)}'
+            f'{discrete("opacity", [(0, 0), (s - 0.35, 1), (de + 0.2, 0)], total)}</rect>'
+        )
+
+    # vines growing from a small sakura in the middle
+    vy = 200
+    right = f"M{cx + 12} {vy}C{cx + 46} {vy + 7} {cx + 78} {vy - 9} {cx + 122} {vy - 1}S{cx + 160} {vy + 4} {cx + 176} {vy - 2}"
+    left = f"M{cx - 12} {vy}C{cx - 46} {vy + 7} {cx - 78} {vy - 9} {cx - 122} {vy - 1}S{cx - 160} {vy + 4} {cx - 176} {vy - 2}"
+    for d, cls in ((right, "vine"), (left, "vine")):
+        b.append(f'<path class="{cls}" d="{d}" pathLength="1" fill="none" stroke="{MINT}" stroke-width="1.4" '
+                 f'stroke-linecap="round" opacity=".75"/>')
+    buds = [(52, -10, -35, MINT), (96, 2, 30, PINK), (140, -9, -40, MINT), (168, 0, 25, LAV)]
+    for k, (dx, dy, ang, col) in enumerate(buds):
+        for side in (1, -1):
+            x = cx + side * dx
+            a = ang if side == 1 else 180 - ang
+            b.append(
+                f'<g transform="translate({fx(x)} {vy + dy}) rotate({a})"><g class="pop" style="animation-delay:{fx(1.3 + k * 0.22)}s">'
+                f'{leaf(0, -5, 9, col)}</g></g>'
+            )
+    b.append(
+        f'<g transform="translate({cx} {vy})"><g class="pop" style="animation-delay:.9s"><g transform="scale(.8)">'
+        f'<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="30s" additive="sum" repeatCount="indefinite"/>'
+        f'<g fill="{PINK}"><use href="#flower"/></g></g></g></g>'
+    )
+
+    css = (
+        f".br{{animation:br 8s ease-in-out infinite}}.d2{{animation-delay:-4s}}.d3{{animation-delay:-2s}}"
+        f"@keyframes br{{0%,100%{{opacity:.55}}50%{{opacity:1}}}}"
+        f".rise{{animation:rise 1.1s {EASE} both}}.d1{{animation-delay:.15s}}"
+        f"@keyframes rise{{from{{opacity:0;transform:translateY(10px)}}to{{opacity:1;transform:none}}}}"
+        f".vine{{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s ease-out 1s forwards}}"
+        f"@keyframes draw{{to{{stroke-dashoffset:0}}}}"
+        f".pop{{transform-box:fill-box;transform-origin:center;animation:pop .6s {EASE} both}}"
+        f"@keyframes pop{{from{{opacity:0;transform:scale(0)}}to{{opacity:1;transform:scale(1)}}}}"
+    )
+    return page(W, H, "HorusExE69 — habretag, student at 42 Lyon", "".join(b), css, defs)
+
+
+# --------------------------------------------------------------------------
+# terminal: a Verdant zsh session typing itself
+# --------------------------------------------------------------------------
+
+def terminal():
+    W = 840
+    size, lh, x0 = 14, 24, 26
+    cw = size * CW
+    cols = int((W - 2 * x0) / cw)
+
+    steps = [
+        ("cmd", "whoami"),
+        ("out", [("habretag", LAV), (" · ", GREY), ("student at 42 Lyon", FG), (" · ", GREY), ("France", FG)]),
+        ("cmd", "cat about.txt"),
+        ("out", [("▸ ", PINK), ("C for school, Python for tools, Rust for fun", FG)]),
+        ("out", [("▸ ", PINK), ("I like fast software, clean terminals and smooth animations", FG)]),
+        ("out", [("▸ ", PINK), ("right now: writing my own code editor, ", FG), ("feather", MINT)]),
+        ("cmd", "ls ~/projects"),
+        ("out", [("feather/", MINT), ("  ", None), ("ftorture/", PINK), ("  ", None), ("verdant-theme/", LAV),
+                 ("  ", None), ("JustTab/", CYAN), ("  ", None), ("MKGEN/", YELLOW), ("  ", None), ("Savestate/", MAG)]),
+    ]
+    top = 34
+    first = top + 34
+    H = first + (len(steps) + 2) * lh - 4
+
+    defs = LEAF
+    b = [frame(W, H, 12)]
+    b.append(f'<path d="M12.5 .5H{W - 12.5}A12 12 0 0 1 {W - .5} 12.5V{top}H.5V12.5A12 12 0 0 1 12.5 .5Z" fill="{BG2}" stroke="{BORDER}"/>')
+    for k, c in enumerate((PINK, YELLOW, MINT)):
+        b.append(f'<circle cx="{22 + k * 20}" cy="17" r="6" fill="{c}"/>')
+    b.append(T(W / 2, 21.5, "habretag@42lyon: ~ — zsh", 12, MUTED, 400, "middle"))
+
+    t = 0.6
+    y = first
+    for i, (kind, data) in enumerate(steps):
+        if kind == "cmd":
+            n = len(data)
+            cx = x0 + 4 * cw
+            ts = 0.07
+            start = t + 0.4
+            end = start + n * ts
+            enter = end + 0.35
+            widths = [(0, 0)] + [(k * ts, k * cw) for k in range(1, n + 1)]
+            defs += (
+                f'<clipPath id="c{i}"><rect x="{fx(cx)}" y="{y - size}" height="{size * 1.6}" width="0">'
+                f'{discrete("width", widths, n * ts, begin=f"{fx(start)}s", repeat=False)}</rect></clipPath>'
+            )
+            clip = f'clip-path="url(#c{i})"'
+            b.append(
+                f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
+                f'{T(x0, y, "↳", size, PINK)}{leaf(x0 + 2 * cw - 2, y - 11, 12, MINT)}'
+                f"{T(cx, y, data, size, FG, attrs=clip)}</g>"
+            )
+            b.append(
+                f'<rect x="{fx(cx)}" y="{y - size + 1}" width="{fx(cw)}" height="{size + 4}" fill="{PINK}" opacity="0">'
+                f'<set attributeName="opacity" to=".85" begin="{fx(t)}s"/>'
+                f'<set attributeName="opacity" to="0" begin="{fx(enter)}s" fill="freeze"/>'
+                f'{discrete("x", [(tt, cx + w) for tt, w in widths], n * ts, begin=f"{fx(start)}s", repeat=False)}</rect>'
+            )
+            t = enter + 0.15
+        else:
+            b.append(
+                f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
+                f"{T(x0, y, data, size)}</g>"
+            )
+            t += 0.14
+            if i + 1 < len(steps) and steps[i + 1][0] == "cmd":
+                t += 0.45
+        y += lh
+
+    # the live two-line prompt, exactly like the theme
+    t += 0.5
+    head = [("╭─", PINK), ("   ", None), ("habretag", LAV), ("@", MAG), ("42lyon:", LAV), ("~", MINT), (">", PINK)]
+    used = sum(len(s) for s, _ in head)
+    head.append(("─" * (cols - used), PINK))
+    b.append(
+        f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
+        f"{T(x0, y, head, size)}{leaf(x0 + 2 * cw + 2, y - 10.5, 11, MINT)}"
+        f'{T(x0, y + lh, [("╰─<", PINK), ("%", FG), (">─", PINK)], size)}'
+        f'<rect class="blink" x="{fx(x0 + 6 * cw)}" y="{y + lh - size + 1}" width="{fx(cw)}" height="{size + 4}" fill="{PINK}"/></g>'
+    )
+
+    css = ".blink{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}"
+    return page(W, H, "whoami: habretag, student at 42 Lyon. C for school, Python for tools, Rust for fun.",
+                "".join(b), css, defs)
+
+
+# --------------------------------------------------------------------------
+# stack pills, section titles, footer
+# --------------------------------------------------------------------------
+
+STACK = [("C", MINT), ("C++", PINK), ("Python", LAV), ("Rust", YELLOW), ("Lua", CYAN),
+         ("Shell", MINT), ("Git", PINK), ("Linux", LAV), ("Godot", CYAN)]
+
+
+def stack():
+    W, H = 840, 48
+    size = 13
+    cw = size * CW
+    gap = 10
+    widths = [len(n) * cw + 38 for n, _ in STACK]
+    x = (W - sum(widths) - gap * (len(STACK) - 1)) / 2
+    b = []
+    for k, ((name, col), w) in enumerate(zip(STACK, widths)):
+        b.append(
+            f'<g class="in" style="animation-delay:{fx(0.2 + k * 0.08)}s">'
+            f'<rect x="{fx(x)}" y="8" width="{fx(w)}" height="32" rx="16" fill="{CARD}" stroke="{BORDER}"/>'
+            f'<circle cx="{fx(x + 17)}" cy="24" r="4" fill="{col}"/>'
+            f"{T(x + 28, 28.5, name, size, FG)}</g>"
+        )
+        x += w + gap
+    css = (f".in{{animation:in .7s {EASE} both}}"
+           f"@keyframes in{{from{{opacity:0;transform:translateY(8px)}}to{{opacity:1;transform:none}}}}")
+    return page(W, H, "Stack: " + ", ".join(n for n, _ in STACK), "".join(b), css)
+
+
+def title(word):
+    W, H = 840, 44
+    size = 15
+    label = [("~/", PINK), (word, MINT)]
+    tw = (2 + len(word)) * size * CW
+    cx = W / 2
+    l1, l2 = cx - tw / 2 - 18, cx + tw / 2 + 18
+    defs = (
+        f'<linearGradient id="fl" x1="0" x2="1"><stop offset="0" stop-color="{BORDER}" stop-opacity="0"/>'
+        f'<stop offset="1" stop-color="{LAV}" stop-opacity=".7"/></linearGradient>'
+        f'<linearGradient id="fr" x1="0" x2="1"><stop offset="0" stop-color="{LAV}" stop-opacity=".7"/>'
+        f'<stop offset="1" stop-color="{BORDER}" stop-opacity="0"/></linearGradient>'
+    )
+    b = (
+        f'<rect class="gl r" x="{fx(l1 - 200)}" y="21.5" width="200" height="1.5" fill="url(#fl)"/>'
+        f'<rect class="gl l" x="{fx(l2)}" y="21.5" width="200" height="1.5" fill="url(#fr)"/>'
+        f'<circle cx="{fx(l1 - 4)}" cy="22.25" r="2" fill="{PINK}"/><circle cx="{fx(l2 + 4)}" cy="22.25" r="2" fill="{PINK}"/>'
+        + T(cx, 27, label, size, None, 700, "middle")
+    )
+    css = (f".gl{{transform-box:fill-box;animation:grow 1.4s {EASE} both}}.r{{transform-origin:right}}.l{{transform-origin:left}}"
+           f"@keyframes grow{{from{{transform:scaleX(0)}}to{{transform:scaleX(1)}}}}")
+    return page(W, H, f"~/{word}", b, css, defs)
+
+
+def footer():
+    W, H = 840, 78
+    cx = W / 2
+    defs = (
+        f'<linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="{MINT}" stop-opacity="0"/>'
+        f'<stop offset=".3" stop-color="{MINT}"/><stop offset=".5" stop-color="{PINK}"/>'
+        f'<stop offset=".7" stop-color="{LAV}"/><stop offset="1" stop-color="{LAV}" stop-opacity="0"/></linearGradient>'
+        f'<filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>'
+        + PETAL + FLOWER
+    )
+    path = f"M{cx - 250} 22H{cx + 250}"
+    motion = (f'<animateMotion path="{path}" dur="7s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" '
+              f'calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>')
+    b = (
+        f'<path d="{path}" stroke="url(#ln)" stroke-width="1.2" opacity=".55"/>'
+        f'<g><circle r="5" fill="{PINK}" filter="url(#glow)" opacity=".9"/><circle r="2" fill="{FG}"/>{motion}</g>'
+        f'<g transform="translate({cx - 118} 51.5) scale(.55)" fill="{PINK}"><g>'
+        f'<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="20s" repeatCount="indefinite"/>'
+        f'<use href="#flower"/></g></g>'
+        + T(cx + 6, 56, [("thanks for stopping by", MUTED)], 12, None, 400, "middle")
+    )
+    return page(W, H, "thanks for stopping by", b, "", defs)
+
+
+# --------------------------------------------------------------------------
+# data from the GitHub API: project cards and stats
+# --------------------------------------------------------------------------
+
+QUERY = """
+query($login: String!) {
+  user(login: $login) {
+    followers { totalCount }
+    contributionsCollection {
+      totalCommitContributions
+      contributionCalendar { totalContributions }
+    }
+    repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false) {
+      totalCount
+      nodes {
+        name stargazerCount
+        primaryLanguage { name }
+        languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name } } }
+      }
+    }
+  }
+}
+"""
+
+
+def fetch():
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if not token:
+        sys.exit("GITHUB_TOKEN is not set")
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": QUERY, "variables": {"login": LOGIN}}).encode(),
+        headers={"Authorization": f"bearer {token}", "User-Agent": "profile-readme-build"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    if data.get("errors"):
+        sys.exit(f"GitHub API error: {data['errors']}")
+    return data["data"]["user"]
+
+
+CARDS = [
+    ("feather", "A fast, minimalist code editor in Rust + gpui. Lua extensions, TOML config, LSP.", MINT),
+    ("ftorture", "42 tester: libft, ft_printf, get_next_line, push_swap & Python. Your code will talk.", PINK),
+    ("verdant-theme", "The green & pink Oh My Zsh theme behind all of this: transient prompt, icons, venv.", LAV),
+    ("JustTab", "Hold Tab to see where you are, let go and it's gone. A tiny Oh My Zsh plugin.", CYAN),
+]
+
+
+def card(name, desc, color, repo, phase):
+    W, H = 410, 128
+    lang = (repo.get("primaryLanguage") or {}).get("name", "")
+    stars = repo.get("stargazerCount", 0)
+    defs = (
+        f'<clipPath id="cc"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12"/></clipPath>'
+        f'<linearGradient id="sh" gradientUnits="userSpaceOnUse" x1="0" x2="{W}" y1="0" y2="0" spreadMethod="repeat">'
+        f'<stop offset="0" stop-color="{color}" stop-opacity="0"/><stop offset=".5" stop-color="{color}"/>'
+        f'<stop offset="1" stop-color="{color}" stop-opacity="0"/>'
+        f'<animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="{W} 0" '
+        f'dur="5s" begin="{fx(-phase)}s" repeatCount="indefinite"/></linearGradient>'
+        + LEAF
+    )
+    b = [frame(W, H, 12), f'<g clip-path="url(#cc)"><rect x="0" y="0" width="{W}" height="2" fill="url(#sh)"/></g>']
+    b.append(f'<g class="sway">{leaf(22, 24, 14, color)}</g>')
+    b.append(T(46, 36, name, 16, FG, 700))
+    for k, line in enumerate(textwrap.wrap(desc, 49)[:2]):
+        b.append(T(22, 66 + k * 20, line, 12, MUTED))
+    b.append(f'<circle cx="27" cy="{H - 24}" r="5" fill="{color}"/>')
+    b.append(T(39, H - 20, lang, 12, MUTED))
+    b.append(T(W - 22, H - 20, [("★ ", YELLOW), (str(stars), MUTED)], 12, None, 400, "end"))
+    css = (".sway{transform-box:fill-box;transform-origin:0 100%;animation:sw 4s ease-in-out infinite}"
+           "@keyframes sw{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}")
+    return page(W, H, f"{name}: {desc}", "".join(b), css, defs)
+
+
+SKIP_LANGS = {"Makefile", "Dockerfile", "CMake", "Batchfile", "Roff"}
+
+
+def stats(user):
+    W, H = 840, 204
+    repos = user["repositories"]["nodes"]
+    stars = sum(r["stargazerCount"] for r in repos)
+    contrib = user["contributionsCollection"]["contributionCalendar"]["totalContributions"]
+    commits = user["contributionsCollection"]["totalCommitContributions"]
+
+    # sqrt of the bytes, so one huge repo does not swallow everything else
+    score = {}
+    for r in repos:
+        for e in r["languages"]["edges"]:
+            n = e["node"]["name"]
+            if n not in SKIP_LANGS:
+                score[n] = score.get(n, 0) + math.sqrt(e["size"])
+    total = sum(score.values()) or 1
+    top = sorted(score.items(), key=lambda kv: -kv[1])[:6]
+    colors = [MINT, PINK, LAV, CYAN, YELLOW, MAG]
+
+    b = [frame(W, H, 14)]
+    b.append(T(28, 40, [("~/", PINK), ("numbers", MINT)], 13, None, 700))
+    rows = [
+        ("stars earned", f"{stars:,}", YELLOW),
+        ("contributions, last year", f"{contrib:,}", MINT),
+        ("commits, last year", f"{commits:,}", PINK),
+        ("public repos", f"{user['repositories']['totalCount']:,}", LAV),
+    ]
+    for k, (label, value, col) in enumerate(rows):
+        y = 76 + k * 32
+        b.append(
+            f'<g class="in" style="animation-delay:{fx(0.2 + k * 0.12)}s">'
+            f'<circle cx="33" cy="{y - 4.5}" r="4" fill="{col}"/>'
+            f"{T(48, y, label, 13, MUTED)}{T(392, y, value, 14, FG, 700, 'end')}"
+            f'<path d="M48 {y + 11}H392" stroke="{BORDER}" stroke-dasharray="2 4"/></g>'
+        )
+    b.append(f'<path d="M420 26V{H - 26}" stroke="{BORDER}"/>')
+
+    bx, bw, by = 448, 364, 60
+    b.append(T(bx, 40, [("~/", PINK), ("languages", MINT)], 13, None, 700))
+    defs = (f'<clipPath id="bar"><rect x="{bx}" y="{by}" height="10" rx="5" width="0">'
+            f'<animate attributeName="width" from="0" to="{bw}" dur="1.4s" begin=".3s" fill="freeze" '
+            f'calcMode="spline" keyTimes="0;1" keySplines=".2 .7 .2 1"/></rect></clipPath>')
+    b.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="10" rx="5" fill="{CARD}"/>')
+    b.append('<g clip-path="url(#bar)">')
+    x = bx
+    for (name, v), col in zip(top, colors):
+        w = bw * v / total
+        b.append(f'<rect x="{fx(x)}" y="{by}" width="{fx(w + 0.5)}" height="10" fill="{col}"/>')
+        x += w
+    if x < bx + bw:  # everything after the top 6
+        b.append(f'<rect x="{fx(x)}" y="{by}" width="{fx(bx + bw - x)}" height="10" fill="{GREY}"/>')
+    b.append("</g>")
+    colw = 182
+    for k, ((name, v), col) in enumerate(zip(top, colors)):
+        cx = bx + (k % 2) * colw
+        y = 104 + (k // 2) * 32
+        pct = f"{100 * v / total:.1f}%"
+        b.append(
+            f'<g class="in" style="animation-delay:{fx(0.6 + k * 0.1)}s">'
+            f'<circle cx="{cx + 5}" cy="{y - 4.5}" r="4" fill="{col}"/>'
+            f"{T(cx + 18, y, name, 13, FG)}{T(cx + colw - 22, y, pct, 12, MUTED, 400, 'end')}</g>"
+        )
+    css = (f".in{{animation:in .8s {EASE} both}}"
+           f"@keyframes in{{from{{opacity:0;transform:translateY(6px)}}to{{opacity:1;transform:none}}}}")
+    summary = f"{stars} stars, {contrib} contributions last year; top languages: " + ", ".join(n for n, _ in top)
+    return page(W, H, summary, "".join(b), css, defs)
+
+
+# --------------------------------------------------------------------------
+
+def main():
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "dist")
+    out.mkdir(parents=True, exist_ok=True)
+    user = fetch()
+    by_name = {r["name"]: r for r in user["repositories"]["nodes"]}
+    files = {
+        "header.svg": header(),
+        "terminal.svg": terminal(),
+        "stack.svg": stack(),
+        "title-projects.svg": title("projects"),
+        "title-activity.svg": title("activity"),
+        "stats.svg": stats(user),
+        "footer.svg": footer(),
+    }
+    for k, (name, desc, color) in enumerate(CARDS):
+        files[f"card-{name}.svg"] = card(name, desc, color, by_name.get(name, {}), k * 1.25)
+    for name, svg in files.items():
+        (out / name).write_text(svg, encoding="utf-8")
+        print(f"{name:24} {len(svg) / 1024:6.1f} KB")
+
+
+if __name__ == "__main__":
+    main()
