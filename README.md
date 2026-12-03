@@ -19,6 +19,8 @@
 
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/stats.svg" alt="GitHub stats and top languages" width="100%">
 
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/streak.svg" alt="my current contribution streak" width="100%">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-light.svg">

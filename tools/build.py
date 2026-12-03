@@ -17,6 +17,7 @@ import random
 import re
 import sys
 import textwrap
+from datetime import date, timedelta
 import urllib.request
 from pathlib import Path
 
@@ -389,7 +390,10 @@ query($login: String!) {
     followers { totalCount }
     contributionsCollection {
       totalCommitContributions
-      contributionCalendar { totalContributions }
+      contributionCalendar {
+        totalContributions
+        weeks { contributionDays { date contributionCount } }
+      }
     }
     repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false) {
       totalCount
@@ -529,6 +533,142 @@ def stats(user):
     return page(W, H, summary, "".join(b), css, defs)
 
 
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def day(d):
+    return f"{MONTHS[d.month - 1]} {d.day}"
+
+
+def streaks(user):
+    """Current streak, best streak and active days from the contribution calendar."""
+    cal = user["contributionsCollection"]["contributionCalendar"]["weeks"]
+    days = sorted((date.fromisoformat(d["date"]), d["contributionCount"]) for w in cal for d in w["contributionDays"])
+    active = sum(1 for _, n in days if n)
+
+    best = (0, None, None)
+    run, start = 0, None
+    for d, n in days:
+        if n:
+            run, start = run + 1, start if run else d
+            if run > best[0]:
+                best = (run, start, d)
+        else:
+            run = 0
+
+    # today may still be empty: the streak is alive until tomorrow
+    i = len(days) - 1
+    if i >= 0 and days[i][1] == 0:
+        i -= 1
+    cur, cur_start = 0, None
+    while i >= 0 and days[i][1]:
+        cur, cur_start = cur + 1, days[i][0]
+        i -= 1
+    return cur, cur_start, best, active
+
+
+def flame_path(h, w, lean, lick):
+    """A flame standing on (0, 0), with a small second tongue on the left."""
+    pts = [
+        (w, 0), (w * 1.12, -h * .36), (w * .66, -h * .6),
+        (w * .42, -h * .76), (lean + w * .16, -h * .84), (lean, -h),
+        (lean - w * .06, -h * .86), (w * .02, -h * .72), (-w * .18, -h * .62),
+        (-w * .3, -h * .66), (-w * .42, -h * lick + h * .08), (-w * .58, -h * lick),
+        (-w * .7, -h * .6), (-w * 1.06, -h * .42), (-w, -h * .2),
+        (-w * .96, -h * .04), (-w * .5, 0), (0, 0),
+    ]
+    segs = " ".join("C" + " ".join(f"{fx(x)} {fx(y)}" for x, y in pts[k:k + 3]) for k in range(0, len(pts), 3))
+    return f"M0 0{segs}Z"
+
+
+def flame_layer(h, w, fill, dur, delay, shapes):
+    """One layer of the flame, morphing between a few shapes."""
+    paths = [flame_path(h * sh, w * sw, w * ln, lk) for sh, sw, ln, lk in shapes]
+    paths.append(paths[0])
+    n = len(paths) - 1
+    keys = ";".join(fx(k / n) for k in range(n + 1))
+    splines = ";".join([".45 0 .55 1"] * n)
+    return (
+        f'<path d="{paths[0]}" fill="{fill}"><animate attributeName="d" values="{";".join(paths)}" '
+        f'keyTimes="{keys}" calcMode="spline" keySplines="{splines}" dur="{dur}s" begin="{delay}s" '
+        f'repeatCount="indefinite"/></path>'
+    )
+
+
+def streak(user):
+    W, H = 840, 216
+    cur, cur_start, (best, b0, b1), active = streaks(user)
+    alive = cur > 0
+    fx0, fy = W / 2, 150  # flame base
+
+    defs = (
+        f'<linearGradient id="fo" x1="0" x2="0" y1="1" y2="0">'
+        f'<stop offset="0" stop-color="#7cc4a6"/><stop offset=".7" stop-color="{MINT}"/>'
+        f'<stop offset="1" stop-color="{MINT}" stop-opacity=".75"/></linearGradient>'
+        f'<linearGradient id="fm" x1="0" x2="0" y1="1" y2="0">'
+        f'<stop offset="0" stop-color="{PINK}"/><stop offset="1" stop-color="{LPINK}"/></linearGradient>'
+        f'<linearGradient id="fc" x1="0" x2="0" y1="1" y2="0">'
+        f'<stop offset="0" stop-color="#fff1f6"/><stop offset="1" stop-color="{LPINK}"/></linearGradient>'
+        f'<radialGradient id="glow"><stop offset="0" stop-color="{PINK}" stop-opacity=".45"/>'
+        f'<stop offset=".55" stop-color="{MINT}" stop-opacity=".12"/>'
+        f'<stop offset="1" stop-color="{MINT}" stop-opacity="0"/></radialGradient>'
+    )
+    b = [frame(W, H, 14)]
+    for x in (285, 555):
+        b.append(f'<path d="M{x} 48V{H - 48}" stroke="{BORDER}"/>')
+
+    # side numbers
+    def column(cx, value, color, label, sub, delay):
+        return (
+            f'<g class="pop" style="animation-delay:{delay}s">'
+            + T(cx, 100, str(value), 36, color, 800, "middle")
+            + T(cx, 130, label, 13, FG, 700, "middle")
+            + T(cx, 152, sub, 11, MUTED, 400, "middle")
+            + "</g>"
+        )
+    best_sub = f"{day(b0)} to {day(b1)}" if best else "nothing yet"
+    b.append(column(150, best, MINT, "best streak", best_sub, .3))
+    b.append(column(690, active, PINK, "active days", "last 12 months", .45))
+
+    # the flame
+    b.append(f'<ellipse class="pulse" cx="{fx0}" cy="{fy - 44}" rx="86" ry="78" fill="url(#glow)"/>')
+    b.append(f'<ellipse cx="{fx0}" cy="{fy + 1}" rx="40" ry="4" fill="{MINT}" opacity=".18"/>')
+    dim = "" if alive else ' opacity=".35"'
+    b.append(f'<g transform="translate({fx0} {fy})"{dim}><g class="wob">')
+    b.append(flame_layer(108, 44, "url(#fo)", 1.9, 0, [(1, 1, 0, .78), (.93, 1.04, .16, .72), (1.05, .97, -.12, .84)]))
+    b.append(flame_layer(76, 31, "url(#fm)", 1.5, -.4, [(1, 1, .05, .74), (1.07, .96, -.14, .8), (.94, 1.03, .18, .7)]))
+    b.append(flame_layer(42, 18, "url(#fc)", 1.2, -.2, [(1, 1, 0, .72), (.9, 1.05, .2, .7), (1.08, .95, -.15, .76)]))
+    b.append("</g>")
+    if alive:  # embers
+        rnd = random.Random(5)
+        for k in range(7):
+            x = rnd.uniform(-26, 26)
+            dx = rnd.uniform(-18, 18)
+            dur = rnd.uniform(2.2, 3.6)
+            col = PINK if k % 2 else MINT
+            b.append(
+                f'<circle cx="{fx(x)}" cy="-60" r="{fx(rnd.uniform(1.2, 2.4))}" fill="{col}" opacity="0">'
+                f'<animate attributeName="cy" values="-50;-136" dur="{fx(dur)}s" begin="{fx(-k * .55)}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="cx" values="{fx(x)};{fx(x + dx)}" dur="{fx(dur)}s" begin="{fx(-k * .55)}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0;.9;0" keyTimes="0;.25;1" dur="{fx(dur)}s" begin="{fx(-k * .55)}s" repeatCount="indefinite"/>'
+                f"</circle>"
+            )
+    b.append("</g>")
+    b.append(f'<g class="pop" style="animation-delay:.15s">{T(fx0, fy - 12, str(cur), 26 if cur < 100 else 22, BG, 800, "middle")}</g>')
+    b.append(T(fx0, fy + 28, "day streak", 14, PINK, 700, "middle"))
+    b.append(T(fx0, fy + 48, f"since {day(cur_start)}" if alive else "starts with the next commit", 11, MUTED, 400, "middle"))
+
+    css = (
+        f".wob{{transform-box:fill-box;transform-origin:50% 100%;animation:wob 2.6s ease-in-out infinite}}"
+        f"@keyframes wob{{0%,100%{{transform:scale(1,1)}}50%{{transform:scale(.97,1.05)}}}}"
+        f".pulse{{animation:pulse 2.2s ease-in-out infinite}}@keyframes pulse{{0%,100%{{opacity:.7}}50%{{opacity:1}}}}"
+        f".pop{{transform-box:fill-box;transform-origin:center;animation:pop .7s {EASE} both}}"
+        f"@keyframes pop{{from{{opacity:0;transform:scale(.6)}}to{{opacity:1;transform:scale(1)}}}}"
+    )
+    title = f"{cur} day streak, best streak {best} days, {active} active days in the last 12 months"
+    return page(W, H, title, "".join(b), css, defs)
+
+
 def avatar(login):
     req = urllib.request.Request(f"https://avatars.githubusercontent.com/{login}?s=96",
                                  headers={"User-Agent": "profile-readme-build"})
@@ -573,6 +713,7 @@ def main():
         "title-orgs.svg": title("orgs"),
         "title-activity.svg": title("activity"),
         "stats.svg": stats(user),
+        "streak.svg": streak(user),
         "footer.svg": footer(),
     }
     for k, (name, desc, color) in enumerate(CARDS):
