@@ -6,10 +6,6 @@
 
 <a href="https://discord.com/users/898498706788212746"><img src="https://discord-card-pi.vercel.app/" alt="my Discord presence, live" width="100%"></a>
 
-<a href="https://www.youtube.com/@Horus_exe"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-youtube.svg" alt="YouTube @Horus_exe" height="44"></a>
-<a href="https://www.instagram.com/hanseption/"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-instagram.svg" alt="Instagram @hanseption" height="44"></a>
-<a href="https://discord.com/users/898498706788212746"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-discord.svg" alt="Discord lxvai69" height="44"></a>
-
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/title-projects.svg" alt="~/projects" width="100%">
 
 <a href="https://github.com/HorusExE69/feather"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/card-feather.svg" alt="feather, my own code editor" width="49%"></a>
@@ -32,6 +28,10 @@
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-light.svg">
   <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/snake-dark.svg" alt="a pink snake eating my contribution graph" width="100%">
 </picture>
+
+<a href="https://www.youtube.com/@Horus_exe"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-youtube.svg" alt="YouTube @Horus_exe" height="44"></a>
+<a href="https://www.instagram.com/hanseption/"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-instagram.svg" alt="Instagram @hanseption" height="44"></a>
+<a href="https://discord.com/users/898498706788212746"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-discord.svg" alt="Discord lxvai69" height="44"></a>
 
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/footer.svg" alt="" width="100%">
 
