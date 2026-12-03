@@ -13,7 +13,7 @@
 
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/title-orgs.svg" alt="~/orgs" width="100%">
 
-<a href="https://github.com/EpicGames"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/org-EpicGames.svg" alt="Epic Games" height="60"></a>
+<img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/orgs.svg" alt="my organizations" width="100%">
 
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/title-activity.svg" alt="~/activity" width="100%">
 

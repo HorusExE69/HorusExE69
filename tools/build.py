@@ -388,6 +388,7 @@ QUERY = """
 query($login: String!) {
   user(login: $login) {
     followers { totalCount }
+    organizations(first: 30) { nodes { login name } }
     contributionsCollection {
       totalCommitContributions
       contributionCalendar {
@@ -431,8 +432,9 @@ CARDS = [
     ("JustTab", "Oh My Zsh plugin: hold Tab on an empty line to see the current folder, release it to hide it.", CYAN),
 ]
 
-# Organizations to show. Epic Games is a private membership, so the API does
-# not return it with the workflow token: the list is written here by hand.
+# Organizations always shown. Epic Games is a private membership, so the API
+# does not return it with the workflow token. Public memberships are added on
+# their own, and the tiles shrink as the list grows.
 ORGS = [("EpicGames", "Epic Games")]
 
 
@@ -454,8 +456,9 @@ def card(name, desc, color, repo, phase):
     b.append(T(46, 36, name, 16, FG, 700))
     for k, line in enumerate(textwrap.wrap(desc, 49)[:2]):
         b.append(T(22, 66 + k * 20, line, 12, MUTED))
-    b.append(f'<circle cx="27" cy="{H - 24}" r="5" fill="{color}"/>')
-    b.append(T(39, H - 20, lang, 12, MUTED))
+    if lang and lang not in SKIP_LANGS:
+        b.append(f'<circle cx="27" cy="{H - 24}" r="5" fill="{color}"/>')
+        b.append(T(39, H - 20, lang, 12, MUTED))
     b.append(T(W - 22, H - 20, [("★ ", YELLOW), (str(stars), MUTED)], 12, None, 400, "end"))
     css = (".sway{transform-box:fill-box;transform-origin:0 100%;animation:sw 4s ease-in-out infinite}"
            "@keyframes sw{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}")
@@ -669,34 +672,75 @@ def streak(user):
     return page(W, H, title, "".join(b), css, defs)
 
 
-def avatar(login):
-    req = urllib.request.Request(f"https://avatars.githubusercontent.com/{login}?s=96",
+def avatar(login, size=256):
+    req = urllib.request.Request(f"https://avatars.githubusercontent.com/{login}?s={size}",
                                  headers={"User-Agent": "profile-readme-build"})
     with urllib.request.urlopen(req, timeout=30) as r:
         kind = r.headers.get_content_type()
         return f"data:{kind};base64,{base64.b64encode(r.read()).decode()}"
 
 
-def org(login, name):
-    nsize, lsize = 15, 12
-    tw = max(len(name) * nsize * CW, (len(login) + 1) * lsize * CW)
-    W, H = int(72 + tw + 30), 64
+def all_orgs(user):
+    """Hand-written ORGS first, then any public membership the API returns."""
+    seen, out = set(), []
+    found = [(o["login"], o["name"] or o["login"]) for o in user["organizations"]["nodes"]]
+    for login, name in ORGS + found:
+        if login.lower() not in seen:
+            seen.add(login.lower())
+            out.append((login, name))
+    return out
+
+
+def orgs_card(orgs):
+    """One tile per org. Tiles are big when there are few and shrink as more appear."""
+    W, gap, margin = 840, 18, 20
+    n = max(len(orgs), 1)
+    per_row = min(n, 6)
+    rows = math.ceil(n / per_row)
+    tw = min(260 * n ** -0.3, (W - 2 * margin - gap * (per_row - 1)) / per_row)
+    th = tw * 0.9
+    H = math.ceil(rows * th + (rows - 1) * gap + 8)
+    r = tw * 0.23  # avatar radius
+
     defs = (
-        f'<clipPath id="av"><circle cx="38" cy="32" r="18"/></clipPath>'
         f'<linearGradient id="ring" x1="0" x2="1" y1="0" y2="1">'
         f'<stop offset="0" stop-color="{MINT}"/><stop offset="1" stop-color="{PINK}"/></linearGradient>'
+        f'<radialGradient id="halo"><stop offset="0" stop-color="{PINK}" stop-opacity=".35"/>'
+        f'<stop offset="1" stop-color="{MINT}" stop-opacity="0"/></radialGradient>'
     )
-    b = (
-        f'<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="32" fill="{BG}" stroke="{BORDER}"/>'
-        f'<g><animateTransform attributeName="transform" type="rotate" from="0 38 32" to="360 38 32" '
-        f'dur="10s" repeatCount="indefinite"/>'
-        f'<circle cx="38" cy="32" r="22" fill="none" stroke="url(#ring)" stroke-width="1.5" '
-        f'stroke-dasharray="22 7" stroke-linecap="round"/></g>'
-        f'<image href="{avatar(login)}" x="20" y="14" width="36" height="36" clip-path="url(#av)"/>'
-        + T(72, 29, name, nsize, FG, 700)
-        + T(72, 47, "@" + login, lsize, MUTED)
+    b = []
+    for k, (login, name) in enumerate(orgs):
+        row, col = divmod(k, per_row)
+        in_row = min(per_row, n - row * per_row)
+        x0 = (W - in_row * tw - (in_row - 1) * gap) / 2 + col * (tw + gap)
+        y0 = 4 + row * (th + gap)
+        cx, cy = x0 + tw / 2, y0 + th * 0.4
+        nfs = min(20, tw * 0.085, (tw - 24) / (len(name) * CW))
+        lfs = min(13, nfs * 0.68, (tw - 24) / ((len(login) + 1) * CW))
+        defs += f'<clipPath id="av{k}"><circle cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r)}"/></clipPath>'
+        dash = 2 * math.pi * (r + 6) / 9
+        b.append(
+            f'<g class="pop" style="animation-delay:{fx(0.15 + k * 0.1)}s">'
+            f'<rect x="{fx(x0 + .5)}" y="{fx(y0 + .5)}" width="{fx(tw - 1)}" height="{fx(th - 1)}" rx="18" '
+            f'fill="{BG}" stroke="{BORDER}"/>'
+            f'<circle class="pulse" cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r * 1.9)}" fill="url(#halo)"/>'
+            f'<g><animateTransform attributeName="transform" type="rotate" from="0 {fx(cx)} {fx(cy)}" '
+            f'to="360 {fx(cx)} {fx(cy)}" dur="12s" repeatCount="indefinite"/>'
+            f'<circle cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r + 6)}" fill="none" stroke="url(#ring)" '
+            f'stroke-width="{fx(max(1.2, r / 30))}" stroke-dasharray="{fx(dash * .78)} {fx(dash * .22)}" '
+            f'stroke-linecap="round"/></g>'
+            f'<image href="{avatar(login)}" x="{fx(cx - r)}" y="{fx(cy - r)}" width="{fx(2 * r)}" '
+            f'height="{fx(2 * r)}" clip-path="url(#av{k})"/>'
+            + T(cx, y0 + th * 0.78, name, round(nfs, 1), FG, 700, "middle")
+            + T(cx, y0 + th * 0.78 + lfs * 1.7, "@" + login, round(lfs, 1), MUTED, 400, "middle")
+            + "</g>"
+        )
+    css = (
+        f".pop{{transform-box:fill-box;transform-origin:center;animation:pop .8s {EASE} both}}"
+        f"@keyframes pop{{from{{opacity:0;transform:scale(.85)}}to{{opacity:1;transform:scale(1)}}}}"
+        f".pulse{{animation:pulse 3s ease-in-out infinite}}@keyframes pulse{{0%,100%{{opacity:.55}}50%{{opacity:1}}}}"
     )
-    return page(W, H, f"{name} (@{login})", b, "", defs)
+    return page(W, H, "Organizations: " + ", ".join(nm for _, nm in orgs), "".join(b), css, defs)
 
 
 # --------------------------------------------------------------------------
@@ -718,8 +762,7 @@ def main():
     }
     for k, (name, desc, color) in enumerate(CARDS):
         files[f"card-{name}.svg"] = card(name, desc, color, by_name.get(name, {}), k * 1.25)
-    for login, name in ORGS:
-        files[f"org-{login}.svg"] = org(login, name)
+    files["orgs.svg"] = orgs_card(all_orgs(user))
     for name, svg in files.items():
         (out / name).write_text(svg, encoding="utf-8")
         print(f"{name:24} {len(svg) / 1024:6.1f} KB")
