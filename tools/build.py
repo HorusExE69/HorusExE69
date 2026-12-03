@@ -234,11 +234,12 @@ def header():
 
     # typing tagline, cycling through phrases
     phrases = [
-        "student @ 42 Lyon",
-        "writing C, the norminette way",
-        "building feather, my own editor",
-        "python tools · rust · lua games",
-        "green & pink, everywhere",
+        "student at 42 Lyon",
+        "mainly C and Python",
+        "building my own code editor",
+        "making games on the side",
+        "Python scripts for everything",
+        "yes, my terminal is pink",
     ]
     size, y = 16, 168
     cw = size * CW
@@ -299,102 +300,15 @@ def header():
         f".pop{{transform-box:fill-box;transform-origin:center;animation:pop .6s {EASE} both}}"
         f"@keyframes pop{{from{{opacity:0;transform:scale(0)}}to{{opacity:1;transform:scale(1)}}}}"
     )
-    return page(W, H, "HorusExE69 — habretag, student at 42 Lyon", "".join(b), css, defs)
-
-
-# --------------------------------------------------------------------------
-# terminal: a Verdant zsh session typing itself
-# --------------------------------------------------------------------------
-
-def terminal():
-    W = 840
-    size, lh, x0 = 14, 24, 26
-    cw = size * CW
-    cols = int((W - 2 * x0) / cw)
-
-    steps = [
-        ("cmd", "whoami"),
-        ("out", [("habretag", LAV), (" · ", GREY), ("student at 42 Lyon", FG), (" · ", GREY), ("France", FG)]),
-        ("cmd", "cat about.txt"),
-        ("out", [("▸ ", PINK), ("C for school, Python for tools, Rust for fun", FG)]),
-        ("out", [("▸ ", PINK), ("I like fast software, clean terminals and smooth animations", FG)]),
-        ("out", [("▸ ", PINK), ("right now: writing my own code editor, ", FG), ("feather", MINT)]),
-        ("cmd", "ls ~/projects"),
-        ("out", [("feather/", MINT), ("  ", None), ("ftorture/", PINK), ("  ", None), ("verdant-theme/", LAV),
-                 ("  ", None), ("JustTab/", CYAN), ("  ", None), ("MKGEN/", YELLOW), ("  ", None), ("Savestate/", MAG)]),
-    ]
-    top = 34
-    first = top + 34
-    H = first + (len(steps) + 2) * lh - 4
-
-    defs = LEAF
-    b = [frame(W, H, 12)]
-    b.append(f'<path d="M12.5 .5H{W - 12.5}A12 12 0 0 1 {W - .5} 12.5V{top}H.5V12.5A12 12 0 0 1 12.5 .5Z" fill="{BG2}" stroke="{BORDER}"/>')
-    for k, c in enumerate((PINK, YELLOW, MINT)):
-        b.append(f'<circle cx="{22 + k * 20}" cy="17" r="6" fill="{c}"/>')
-    b.append(T(W / 2, 21.5, "habretag@42lyon: ~ — zsh", 12, MUTED, 400, "middle"))
-
-    t = 0.6
-    y = first
-    for i, (kind, data) in enumerate(steps):
-        if kind == "cmd":
-            n = len(data)
-            cx = x0 + 4 * cw
-            ts = 0.07
-            start = t + 0.4
-            end = start + n * ts
-            enter = end + 0.35
-            widths = [(0, 0)] + [(k * ts, k * cw) for k in range(1, n + 1)]
-            defs += (
-                f'<clipPath id="c{i}"><rect x="{fx(cx)}" y="{y - size}" height="{size * 1.6}" width="0">'
-                f'{discrete("width", widths, n * ts, begin=f"{fx(start)}s", repeat=False)}</rect></clipPath>'
-            )
-            clip = f'clip-path="url(#c{i})"'
-            b.append(
-                f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
-                f'{T(x0, y, "↳", size, PINK)}{leaf(x0 + 2 * cw - 2, y - 11, 12, MINT)}'
-                f"{T(cx, y, data, size, FG, attrs=clip)}</g>"
-            )
-            b.append(
-                f'<rect x="{fx(cx)}" y="{y - size + 1}" width="{fx(cw)}" height="{size + 4}" fill="{PINK}" opacity="0">'
-                f'<set attributeName="opacity" to=".85" begin="{fx(t)}s"/>'
-                f'<set attributeName="opacity" to="0" begin="{fx(enter)}s" fill="freeze"/>'
-                f'{discrete("x", [(tt, cx + w) for tt, w in widths], n * ts, begin=f"{fx(start)}s", repeat=False)}</rect>'
-            )
-            t = enter + 0.15
-        else:
-            b.append(
-                f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
-                f"{T(x0, y, data, size)}</g>"
-            )
-            t += 0.14
-            if i + 1 < len(steps) and steps[i + 1][0] == "cmd":
-                t += 0.45
-        y += lh
-
-    # the live two-line prompt, exactly like the theme
-    t += 0.5
-    head = [("╭─", PINK), ("   ", None), ("habretag", LAV), ("@", MAG), ("42lyon:", LAV), ("~", MINT), (">", PINK)]
-    used = sum(len(s) for s, _ in head)
-    head.append(("─" * (cols - used), PINK))
-    b.append(
-        f'<g opacity="0"><set attributeName="opacity" to="1" begin="{fx(t)}s" fill="freeze"/>'
-        f"{T(x0, y, head, size)}{leaf(x0 + 2 * cw + 2, y - 10.5, 11, MINT)}"
-        f'{T(x0, y + lh, [("╰─<", PINK), ("%", FG), (">─", PINK)], size)}'
-        f'<rect class="blink" x="{fx(x0 + 6 * cw)}" y="{y + lh - size + 1}" width="{fx(cw)}" height="{size + 4}" fill="{PINK}"/></g>'
-    )
-
-    css = ".blink{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}"
-    return page(W, H, "whoami: habretag, student at 42 Lyon. C for school, Python for tools, Rust for fun.",
-                "".join(b), css, defs)
+    return page(W, H, "HorusExE69 (habretag), student at 42 Lyon", "".join(b), css, defs)
 
 
 # --------------------------------------------------------------------------
 # stack pills, section titles, footer
 # --------------------------------------------------------------------------
 
-STACK = [("C", MINT), ("C++", PINK), ("Python", LAV), ("Rust", YELLOW), ("Lua", CYAN),
-         ("Shell", MINT), ("Git", PINK), ("Linux", LAV), ("Godot", CYAN)]
+STACK = [("C", MINT), ("C++", PINK), ("Python", LAV), ("Shell", YELLOW), ("Blueprint", CYAN),
+         ("Godot", MINT), ("Git", PINK), ("Linux", LAV)]
 
 
 def stack():
@@ -443,7 +357,7 @@ def title(word):
 
 
 def footer():
-    W, H = 840, 78
+    W, H = 840, 64
     cx = W / 2
     defs = (
         f'<linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="{MINT}" stop-opacity="0"/>'
@@ -458,12 +372,11 @@ def footer():
     b = (
         f'<path d="{path}" stroke="url(#ln)" stroke-width="1.2" opacity=".55"/>'
         f'<g><circle r="5" fill="{PINK}" filter="url(#glow)" opacity=".9"/><circle r="2" fill="{FG}"/>{motion}</g>'
-        f'<g transform="translate({cx - 118} 51.5) scale(.55)" fill="{PINK}"><g>'
+        f'<g transform="translate({cx} 46) scale(.55)" fill="{PINK}"><g>'
         f'<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="20s" repeatCount="indefinite"/>'
         f'<use href="#flower"/></g></g>'
-        + T(cx + 6, 56, [("thanks for stopping by", MUTED)], 12, None, 400, "middle")
     )
-    return page(W, H, "thanks for stopping by", b, "", defs)
+    return page(W, H, "end of the page", b, "", defs)
 
 
 # --------------------------------------------------------------------------
@@ -508,11 +421,15 @@ def fetch():
 
 
 CARDS = [
-    ("feather", "A fast, minimalist code editor in Rust + gpui. Lua extensions, TOML config, LSP.", MINT),
-    ("ftorture", "42 tester: libft, ft_printf, get_next_line, push_swap & Python. Your code will talk.", PINK),
-    ("verdant-theme", "The green & pink Oh My Zsh theme behind all of this: transient prompt, icons, venv.", LAV),
-    ("JustTab", "Hold Tab to see where you are, let go and it's gone. A tiny Oh My Zsh plugin.", CYAN),
+    ("feather", "My own code editor: faster than VSCode, and I can change every setting.", MINT),
+    ("ftorture", "A 42 tester for libft, ft_printf, get_next_line, push_swap and Python modules.", PINK),
+    ("verdant-theme", "The green and pink Oh My Zsh theme these colors come from.", LAV),
+    ("JustTab", "Oh My Zsh plugin: hold Tab on an empty line to see the current folder, release it to hide it.", CYAN),
 ]
+
+# Organizations to show. Epic Games is a private membership, so the API does
+# not return it with the workflow token: the list is written here by hand.
+ORGS = [("EpicGames", "Epic Games")]
 
 
 def card(name, desc, color, repo, phase):
@@ -541,7 +458,8 @@ def card(name, desc, color, repo, phase):
     return page(W, H, f"{name}: {desc}", "".join(b), css, defs)
 
 
-SKIP_LANGS = {"Makefile", "Dockerfile", "CMake", "Batchfile", "Roff"}
+# Build files, plus languages I do not write myself
+SKIP_LANGS = {"Makefile", "Dockerfile", "CMake", "Batchfile", "Roff", "Rust", "Lua"}
 
 
 def stats(user):
@@ -565,7 +483,7 @@ def stats(user):
     b = [frame(W, H, 14)]
     b.append(T(28, 40, [("~/", PINK), ("numbers", MINT)], 13, None, 700))
     rows = [
-        ("stars earned", f"{stars:,}", YELLOW),
+        ("stars", f"{stars:,}", YELLOW),
         ("contributions, last year", f"{contrib:,}", MINT),
         ("commits, last year", f"{commits:,}", PINK),
         ("public repos", f"{user['repositories']['totalCount']:,}", LAV),
@@ -611,6 +529,36 @@ def stats(user):
     return page(W, H, summary, "".join(b), css, defs)
 
 
+def avatar(login):
+    req = urllib.request.Request(f"https://avatars.githubusercontent.com/{login}?s=96",
+                                 headers={"User-Agent": "profile-readme-build"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        kind = r.headers.get_content_type()
+        return f"data:{kind};base64,{base64.b64encode(r.read()).decode()}"
+
+
+def org(login, name):
+    nsize, lsize = 15, 12
+    tw = max(len(name) * nsize * CW, (len(login) + 1) * lsize * CW)
+    W, H = int(72 + tw + 30), 64
+    defs = (
+        f'<clipPath id="av"><circle cx="38" cy="32" r="18"/></clipPath>'
+        f'<linearGradient id="ring" x1="0" x2="1" y1="0" y2="1">'
+        f'<stop offset="0" stop-color="{MINT}"/><stop offset="1" stop-color="{PINK}"/></linearGradient>'
+    )
+    b = (
+        f'<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="32" fill="{BG}" stroke="{BORDER}"/>'
+        f'<g><animateTransform attributeName="transform" type="rotate" from="0 38 32" to="360 38 32" '
+        f'dur="10s" repeatCount="indefinite"/>'
+        f'<circle cx="38" cy="32" r="22" fill="none" stroke="url(#ring)" stroke-width="1.5" '
+        f'stroke-dasharray="22 7" stroke-linecap="round"/></g>'
+        f'<image href="{avatar(login)}" x="20" y="14" width="36" height="36" clip-path="url(#av)"/>'
+        + T(72, 29, name, nsize, FG, 700)
+        + T(72, 47, "@" + login, lsize, MUTED)
+    )
+    return page(W, H, f"{name} (@{login})", b, "", defs)
+
+
 # --------------------------------------------------------------------------
 
 def main():
@@ -620,15 +568,17 @@ def main():
     by_name = {r["name"]: r for r in user["repositories"]["nodes"]}
     files = {
         "header.svg": header(),
-        "terminal.svg": terminal(),
         "stack.svg": stack(),
         "title-projects.svg": title("projects"),
+        "title-orgs.svg": title("orgs"),
         "title-activity.svg": title("activity"),
         "stats.svg": stats(user),
         "footer.svg": footer(),
     }
     for k, (name, desc, color) in enumerate(CARDS):
         files[f"card-{name}.svg"] = card(name, desc, color, by_name.get(name, {}), k * 1.25)
+    for login, name in ORGS:
+        files[f"org-{login}.svg"] = org(login, name)
     for name, svg in files.items():
         (out / name).write_text(svg, encoding="utf-8")
         print(f"{name:24} {len(svg) / 1024:6.1f} KB")
