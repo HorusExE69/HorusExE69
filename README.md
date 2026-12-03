@@ -4,6 +4,8 @@
 
 <img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/stack.svg" alt="C, C++, Python, Shell, Blueprint, Godot, Git, Linux" width="100%">
 
+<a href="https://discord.com/users/898498706788212746"><img src="https://discord-card-pi.vercel.app/" alt="my Discord presence, live" width="100%"></a>
+
 <a href="https://www.youtube.com/@Horus_exe"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-youtube.svg" alt="YouTube @Horus_exe" height="44"></a>
 <a href="https://www.instagram.com/hanseption/"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-instagram.svg" alt="Instagram @hanseption" height="44"></a>
 <a href="https://discord.com/users/898498706788212746"><img src="https://raw.githubusercontent.com/HorusExE69/HorusExE69/output/social-discord.svg" alt="Discord lxvai69" height="44"></a>
