@@ -173,7 +173,7 @@ def frame(w, h, rx=14):
 # --------------------------------------------------------------------------
 
 def header():
-    W, H = 840, 236
+    W, H = 840, 206
     rnd = random.Random(69)
     cx = W / 2
     name = "HorusExE69"
@@ -269,37 +269,11 @@ def header():
             f'{discrete("opacity", [(0, 0), (s - 0.35, 1), (de + 0.2, 0)], total)}</rect>'
         )
 
-    # vines growing from a small sakura in the middle
-    vy = 200
-    right = f"M{cx + 12} {vy}C{cx + 46} {vy + 7} {cx + 78} {vy - 9} {cx + 122} {vy - 1}S{cx + 160} {vy + 4} {cx + 176} {vy - 2}"
-    left = f"M{cx - 12} {vy}C{cx - 46} {vy + 7} {cx - 78} {vy - 9} {cx - 122} {vy - 1}S{cx - 160} {vy + 4} {cx - 176} {vy - 2}"
-    for d, cls in ((right, "vine"), (left, "vine")):
-        b.append(f'<path class="{cls}" d="{d}" pathLength="1" fill="none" stroke="{MINT}" stroke-width="1.4" '
-                 f'stroke-linecap="round" opacity=".75"/>')
-    buds = [(52, -10, -35, MINT), (96, 2, 30, PINK), (140, -9, -40, MINT), (168, 0, 25, LAV)]
-    for k, (dx, dy, ang, col) in enumerate(buds):
-        for side in (1, -1):
-            x = cx + side * dx
-            a = ang if side == 1 else 180 - ang
-            b.append(
-                f'<g transform="translate({fx(x)} {vy + dy}) rotate({a})"><g class="pop" style="animation-delay:{fx(1.3 + k * 0.22)}s">'
-                f'{leaf(0, -5, 9, col)}</g></g>'
-            )
-    b.append(
-        f'<g transform="translate({cx} {vy})"><g class="pop" style="animation-delay:.9s"><g transform="scale(.8)">'
-        f'<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="30s" additive="sum" repeatCount="indefinite"/>'
-        f'<g fill="{PINK}"><use href="#flower"/></g></g></g></g>'
-    )
-
     css = (
         f".br{{animation:br 8s ease-in-out infinite}}.d2{{animation-delay:-4s}}.d3{{animation-delay:-2s}}"
         f"@keyframes br{{0%,100%{{opacity:.55}}50%{{opacity:1}}}}"
         f".rise{{animation:rise 1.1s {EASE} both}}.d1{{animation-delay:.15s}}"
         f"@keyframes rise{{from{{opacity:0;transform:translateY(10px)}}to{{opacity:1;transform:none}}}}"
-        f".vine{{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s ease-out 1s forwards}}"
-        f"@keyframes draw{{to{{stroke-dashoffset:0}}}}"
-        f".pop{{transform-box:fill-box;transform-origin:center;animation:pop .6s {EASE} both}}"
-        f"@keyframes pop{{from{{opacity:0;transform:scale(0)}}to{{opacity:1;transform:scale(1)}}}}"
     )
     return page(W, H, "HorusExE69 (habretag), student at 42 Lyon", "".join(b), css, defs)
 
@@ -378,6 +352,43 @@ def footer():
         f'<use href="#flower"/></g></g>'
     )
     return page(W, H, "end of the page", b, "", defs)
+
+
+SOCIALS = [
+    ("youtube", "@Horus_exe", PINK),
+    ("instagram", "@hanseption", MINT),
+    ("discord", "lxvai69", LAV),
+]
+
+ICONS = {
+    # drawn in a 22x22 box
+    "youtube": lambda c: (f'<rect x="0" y="3" width="22" height="16" rx="5" fill="{c}"/>'
+                          f'<path d="M9 7.5L15 11L9 14.5Z" fill="{BG}"/>'),
+    "instagram": lambda c: (f'<rect x="2" y="2" width="18" height="18" rx="5.5" fill="none" stroke="{c}" stroke-width="2"/>'
+                            f'<circle cx="11" cy="11" r="4.2" fill="none" stroke="{c}" stroke-width="2"/>'
+                            f'<circle cx="16.2" cy="5.8" r="1.3" fill="{c}"/>'),
+    "discord": lambda c: (f'<path d="M4.5 5C7 3.6 9 3.3 9.6 3.6L10.2 4.8Q11 4.7 11.8 4.8L12.4 3.6C13 3.3 15 3.6 17.5 5'
+                          f'C19.6 8.4 20.4 12 20 15.6C18.4 16.9 16.6 17.8 14.9 18.2L14 16.6Q15.4 16 16.3 15.3'
+                          f'Q11 17.6 5.7 15.3Q6.6 16 8 16.6L7.1 18.2C5.4 17.8 3.6 16.9 2 15.6C1.6 12 2.4 8.4 4.5 5Z" fill="{c}"/>'
+                          f'<ellipse cx="8.3" cy="11.6" rx="1.6" ry="1.8" fill="{BG}"/>'
+                          f'<ellipse cx="13.7" cy="11.6" rx="1.6" ry="1.8" fill="{BG}"/>'),
+}
+
+
+def social(kind, handle, color, delay):
+    size = 13
+    W = int(len(handle) * size * CW + 64)
+    H = 44
+    b = (
+        f'<g class="in" style="animation-delay:{delay}s">'
+        f'<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="22" fill="{CARD}" stroke="{BORDER}"/>'
+        f'<g transform="translate(16 11)">{ICONS[kind](color)}</g>'
+        + T(48, 26.5, handle, size, FG)
+        + "</g>"
+    )
+    css = (f".in{{animation:in .7s {EASE} both}}"
+           f"@keyframes in{{from{{opacity:0;transform:translateY(6px)}}to{{opacity:1;transform:none}}}}")
+    return page(W, H, f"{kind} {handle}", b, css)
 
 
 # --------------------------------------------------------------------------
@@ -763,6 +774,8 @@ def main():
     for k, (name, desc, color) in enumerate(CARDS):
         files[f"card-{name}.svg"] = card(name, desc, color, by_name.get(name, {}), k * 1.25)
     files["orgs.svg"] = orgs_card(all_orgs(user))
+    for k, (kind, handle, color) in enumerate(SOCIALS):
+        files[f"social-{kind}.svg"] = social(kind, handle, color, fx(0.2 + k * 0.1))
     for name, svg in files.items():
         (out / name).write_text(svg, encoding="utf-8")
         print(f"{name:24} {len(svg) / 1024:6.1f} KB")
