@@ -176,7 +176,7 @@ def header():
     W, H = 840, 206
     rnd = random.Random(69)
     cx = W / 2
-    name = "HorusExE69"
+    name = "HorusExe"
     nsize = 52
     nw = len(name) * nsize * CW
 
@@ -275,7 +275,7 @@ def header():
         f".rise{{animation:rise 1.1s {EASE} both}}.d1{{animation-delay:.15s}}"
         f"@keyframes rise{{from{{opacity:0;transform:translateY(10px)}}to{{opacity:1;transform:none}}}}"
     )
-    return page(W, H, "HorusExE69 (habretag), student at 42 Lyon", "".join(b), css, defs)
+    return page(W, H, "HorusExe (habretag), student at 42 Lyon", "".join(b), css, defs)
 
 
 # --------------------------------------------------------------------------
